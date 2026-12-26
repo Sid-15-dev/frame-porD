@@ -1,0 +1,128 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidTags(tags) {
+      return tags is list &&
+        tags.size() <= 8 &&
+        (tags.size() == 0 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 30));
+    }
+
+    function isValidDrop(data, dropId) {
+      return data.keys().hasAll([
+          'id', 'type', 'visibility', 'title', 'bodyText', 'isMonospace',
+          'tags', 'mimeType', 'width', 'height', 'fileSize', 'chunkCount',
+          'previewDataUrl', 'ownerId', 'ownerName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'type', 'visibility', 'title', 'bodyText', 'isMonospace',
+          'tags', 'mimeType', 'width', 'height', 'fileSize', 'chunkCount',
+          'previewDataUrl', 'ownerId', 'ownerName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == dropId && isValidId(data.id) &&
+        data.type in ['photo', 'text', 'cutout'] &&
+        data.visibility == 'public' &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.bodyText is string && data.bodyText.size() <= 20000 &&
+        data.isMonospace is bool &&
+        isValidTags(data.tags) &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 64 &&
+        data.width is number && data.width >= 0 && data.width <= 12000 &&
+        data.height is number && data.height >= 0 && data.height <= 12000 &&
+        data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 5242880 &&
+        data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 8 &&
+        data.previewDataUrl is string && data.previewDataUrl.size() <= 60000 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChunk(data, dropId) {
+      return data.keys().hasAll(['dropId', 'visibility', 'ownerId', 'index', 'data', 'createdAt']) &&
+        data.keys().hasOnly(['dropId', 'visibility', 'ownerId', 'index', 'data', 'createdAt']) &&
+        data.dropId is string && data.dropId == dropId && isValidId(data.dropId) &&
+        data.visibility == 'public' &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.index is number && data.index >= 0 && data.index <= 7 &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 240000 &&
+        data.createdAt is timestamp;
+    }
+
+    match /drops/{dropId} {
+      // Anyone (logged in or not) can read and list public drops
+      allow get: if isValidId(dropId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+
+      allow create: if isVerifiedUser() &&
+        isValidId(dropId) &&
+        isValidDrop(incoming(), dropId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (incoming().type == 'text' && incoming().chunkCount == 0 && incoming().bodyText.size() >= 1) ||
+          (incoming().type in ['photo', 'cutout'] && incoming().chunkCount >= 1)
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(dropId) &&
+        isValidDrop(incoming(), dropId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().type == existing().type &&
+        incoming().visibility == existing().visibility &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'bodyText', 'isMonospace', 'tags', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(dropId) &&
+        existing().ownerId == request.auth.uid;
+
+      match /chunks/{chunkId} {
+        // Anyone (logged in or not) can fetch public image chunks
+        allow get: if isValidId(dropId) && isValidId(chunkId) && existing().visibility == 'public';
+        allow list: if existing().visibility == 'public';
+
+        allow create: if isVerifiedUser() &&
+          isValidId(dropId) &&
+          isValidId(chunkId) &&
+          isValidChunk(incoming(), dropId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/drops/$(dropId)).data.ownerId == request.auth.uid &&
+          getAfter(/databases/$(database)/documents/drops/$(dropId)).data.visibility == 'public';
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(dropId) &&
+          isValidId(chunkId) &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

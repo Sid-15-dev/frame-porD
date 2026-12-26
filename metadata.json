@@ -1,0 +1,6 @@
+{
+  "name": "Dropframe",
+  "description": "A public photo and text board where anyone can browse, copy, and download shared uploads without logging in, with a built-in AI background remover.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,174 @@
+{
+  "entities": {
+    "Drop": {
+      "title": "Drop",
+      "description": "Publicly accessible photo, cutout PNG, or text snippet metadata stored in Firestore. Binary image data is split across /drops/{dropId}/chunks/{chunkId}.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier matching path dropId",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Kind of shared content",
+          "enum": ["photo", "text", "cutout"]
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Read visibility flag enforced in security rules",
+          "enum": ["public"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title for the drop",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "bodyText": {
+          "type": "string",
+          "description": "Text snippet content or optional caption for images",
+          "minLength": 0,
+          "maxLength": 20000
+        },
+        "isMonospace": {
+          "type": "boolean",
+          "description": "Whether text content should be rendered in monospace code styling"
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 8 short labels for filtering and search"
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of the content (e.g. image/webp, image/png, text/plain)",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "width": {
+          "type": "number",
+          "description": "Pixel width for photo and cutout drops"
+        },
+        "height": {
+          "type": "number",
+          "description": "Pixel height for photo and cutout drops"
+        },
+        "fileSize": {
+          "type": "number",
+          "description": "Byte size of the image or text content"
+        },
+        "chunkCount": {
+          "type": "number",
+          "description": "Number of base64 image chunks in the chunks subcollection (0 for text, 1..8 for images)"
+        },
+        "previewDataUrl": {
+          "type": "string",
+          "description": "Compact thumbnail data URL (<= 48KB) for fast gallery rendering without chunk reads",
+          "maxLength": 60000
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the creator",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Public display name of the creator (no email or PII)",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "visibility",
+        "title",
+        "bodyText",
+        "isMonospace",
+        "tags",
+        "mimeType",
+        "width",
+        "height",
+        "fileSize",
+        "chunkCount",
+        "previewDataUrl",
+        "ownerId",
+        "ownerName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DropChunk": {
+      "title": "DropChunk",
+      "description": "Ordered base64 data slice for a photo or transparent cutout drop.",
+      "type": "object",
+      "properties": {
+        "dropId": {
+          "type": "string",
+          "description": "Parent drop identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public read visibility flag matching parent drop",
+          "enum": ["public"]
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of parent drop owner",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "index": {
+          "type": "number",
+          "description": "Zero-based chunk index (0..7)"
+        },
+        "data": {
+          "type": "string",
+          "description": "Base64 slice of the image file (<= 240KB)",
+          "minLength": 1,
+          "maxLength": 240000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": [
+        "dropId",
+        "visibility",
+        "ownerId",
+        "index",
+        "data",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/drops/{dropId}": {
+      "schema": { "$ref": "Drop" },
+      "description": "Publicly readable photo, cutout, and text snippet drops. Only verified owners can create, edit, or delete their own drops."
+    },
+    "/drops/{dropId}/chunks/{chunkId}": {
+      "schema": { "$ref": "DropChunk" },
+      "description": "Publicly readable image base64 chunks belonging to a parent Drop document."
+    }
+  }
+}
